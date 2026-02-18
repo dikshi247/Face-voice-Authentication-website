@@ -56,8 +56,8 @@ app.get('/api/data', (req, res) => {
 
 // Start server
 app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-    console.log(`Visit: http://localhost:${PORT}`);
+    console.log(`Server is running on port ${3000}`);
+    console.log(`Visit: http://localhost:${3000}`);
 });
 
 module.exports = app;

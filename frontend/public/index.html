@@ -1,1079 +1,1009 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Biometric Authentication System</title>
+
+    <!-- Bootstrap & FontAwesome -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
     <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+            --muted-bg: #f8f9fa;
+        }
+        html,body { height:100%; }
         body {
-            background: linear-gradient(135deg, #b9c4f6 0%, #764ba2 100%);
-            min-height: 100vh;
+            background: var(--primary-gradient);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+            min-height:100vh;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            padding:30px;
         }
 
-        .auth-container {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
-            backdrop-filter: blur(10px);
+        .container {
+            max-width:1200px;
         }
 
-        .dashboard {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            box-shadow: 0 20px 40px rgba(246, 244, 244, 0.1);
+        .auth-container, .dashboard {
+            background: rgba(255,255,255,0.97);
+            border-radius:16px;
+            box-shadow: 0 18px 36px rgba(0,0,0,0.12);
+            padding:24px;
         }
 
         .biometric-btn {
-            background: linear-gradient(45deg, #667eea, #764ba2);
+            background: linear-gradient(45deg,#667eea,#764ba2);
             border: none;
-            color: white;
-            padding: 15px 20px;
-            border-radius: 12px;
-            transition: all 0.3s ease;
+            color: #fff;
+            border-radius:10px;
+            padding:12px 14px;
         }
 
-        .biometric-btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
-            color: white;
-        }
-
-        .voice-btn {
-            background: linear-gradient(45deg, #f093fb, #f5576c);
-        }
-
-        .voice-btn:hover {
-            box-shadow: 0 10px 20px rgba(240, 147, 251, 0.3);
-        }
+        .voice-btn { background: linear-gradient(45deg,#f093fb,#f5576c); }
 
         .feature-card {
-            border: none;
-            border-radius: 15px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            transition: transform 0.3s ease;
+            border-radius:12px;
+            box-shadow: 0 8px 18px rgba(0,0,0,0.08);
         }
 
-        .feature-card:hover {
-            transform: translateY(-5px);
-        }
+        .nav-pills .nav-link { border-radius:30px; margin:0 6px; padding:10px 18px; }
+        .nav-pills .nav-link.active { background: linear-gradient(45deg,#667eea,#764ba2); color:#fff; }
 
-        .nav-pills .nav-link {
-            border-radius: 25px;
-            margin: 0 5px;
-            transition: all 0.3s ease;
-        }
-
-        .nav-pills .nav-link.active {
-            background: linear-gradient(45deg, #667eea, #764ba2);
-        }
-
-        #videoPreview, #regVideo {
-            border-radius: 15px;
-            border: 3px solid #667eea;
-        }
-
-        #canvas, #regCanvas {
-            border-radius: 15px;
-            border: 3px solid #667eea;
-        }
-
-        .data-view {
-            background: #f8f9fa;
-            border-radius: 10px;
-            padding: 15px;
-            margin-top: 20px;
-            max-height: 300px;
-            overflow-y: auto;
+        video, canvas { border-radius:12px; border: 3px solid rgba(102,126,234,0.25); background:#000; }
+        .data-view { background: var(--muted-bg); border-radius:10px; padding:12px; min-height:80px; overflow:auto; }
+        .small-muted { font-size:0.9rem; color:#6c757d; }
+        .btn-icon { display:inline-flex; align-items:center; gap:8px; }
+        .badge-empty { background:#e9ecef; color:#6c757d; }
+        td, th { vertical-align: middle; }
+        @media(max-width:767px) {
+            body { padding:12px; }
         }
     </style>
 </head>
 <body>
-    <div class="container py-5">
-        <!-- Navigation -->
+    <div class="container">
         <div class="row justify-content-center mb-4">
-            <div class="col-md-8">
+            <div class="col-12">
                 <ul class="nav nav-pills justify-content-center" id="authTabs">
                     <li class="nav-item">
-                        <a class="nav-link active" data-bs-toggle="pill" href="#login">
-                            <i class="fas fa-sign-in-alt me-2"></i>Login
-                        </a>
+                        <a class="nav-link active" data-bs-toggle="pill" href="#login"><i class="fas fa-sign-in-alt me-2"></i>Login</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" data-bs-toggle="pill" href="#register">
-                            <i class="fas fa-user-plus me-2"></i>Register
-                        </a>
+                        <a class="nav-link" data-bs-toggle="pill" href="#register"><i class="fas fa-user-plus me-2"></i>Register</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" data-bs-toggle="pill" href="#dashboard" id="dashboardTab" style="display: none;">
-                            <i class="fas fa-tachometer-alt me-2"></i>Dashboard
-                        </a>
+                        <a class="nav-link" data-bs-toggle="pill" href="#dashboard" id="dashboardTab" style="display:none;"><i class="fas fa-tachometer-alt me-2"></i>Dashboard</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" data-bs-toggle="pill" href="#admin">
-                            <i class="fas fa-database me-2"></i>View Data
-                        </a>
+                        <a class="nav-link" data-bs-toggle="pill" href="#admin"><i class="fas fa-database me-2"></i>View Data</a>
                     </li>
                 </ul>
             </div>
         </div>
 
-        <!-- Tab Content -->
         <div class="tab-content">
-            <!-- Login Tab -->
+            <!-- LOGIN -->
             <div class="tab-pane fade show active" id="login">
                 <div class="row justify-content-center">
-                    <div class="col-md-6">
-                        <div class="auth-container p-5">
-                            <div class="text-center mb-4">
-                                <h2 class="fw-bold text-dark">
-                                    <i class="fas fa-shield-alt me-2"></i>Secure Login
-                                </h2>
-                                <p class="text-muted">Use your face or voice to authenticate</p>
+                    <div class="col-lg-6">
+                        <div class="auth-container">
+                            <div class="text-center mb-3">
+                                <h3 class="fw-bold"><i class="fas fa-shield-alt me-2"></i>Secure Login</h3>
+                                <p class="small-muted">Use face or voice authentication (or password)</p>
                             </div>
-                            
+
                             <form id="loginForm">
                                 <div class="mb-3">
                                     <label class="form-label">Username</label>
-                                    <input type="text" class="form-control" id="loginUsername" required>
+                                    <input id="loginUsername" class="form-control" type="text" required/>
                                 </div>
-                                
-                                <div class="row text-center">
-                                    <div class="col-6 mb-3">
-                                        <button type="button" class="btn biometric-btn w-100" onclick="startFaceAuth()">
-                                            <i class="fas fa-camera me-2"></i>Face Login
-                                        </button>
+
+                                <div class="row mb-3 text-center">
+                                    <div class="col-6 mb-2">
+                                        <button type="button" class="btn biometric-btn w-100" onclick="startFaceAuth()"><i class="fas fa-camera me-2"></i>Face Login</button>
                                     </div>
-                                    <div class="col-6 mb-3">
-                                        <button type="button" class="btn biometric-btn voice-btn w-100" onclick="startVoiceAuth()">
-                                            <i class="fas fa-microphone me-2"></i>Voice Login
-                                        </button>
+                                    <div class="col-6 mb-2">
+                                        <button type="button" class="btn biometric-btn voice-btn w-100" onclick="startVoiceAuth()"><i class="fas fa-microphone me-2"></i>Voice Login</button>
                                     </div>
                                 </div>
-                                
-                                <div class="text-center">
-                                    <small class="text-muted">Or use traditional password</small>
-                                    <div class="mt-2">
-                                        <input type="password" class="form-control mb-2" id="loginPassword" placeholder="Password (fallback)">
-                                        <button type="submit" class="btn btn-outline-primary">Login with Password</button>
-                                    </div>
+
+                                <div class="text-center small-muted">Or login with password</div>
+                                <div class="mt-2 d-flex gap-2">
+                                    <input id="loginPassword" class="form-control" type="password" placeholder="Password (fallback)"/>
+                                    <button class="btn btn-outline-primary" type="submit">Login</button>
                                 </div>
                             </form>
-                            
-                            <!-- Biometric Authentication Area -->
-                            <div id="biometricArea" style="display: none;" class="mt-4">
-                                <div class="text-center">
-                                    <video id="videoPreview" width="300" height="225" autoplay style="display: none;"></video>
-                                    <canvas id="canvas" width="300" height="225" style="display: none;"></canvas>
-                                    <div id="audioControls" style="display: none;">
-                                        <i class="fas fa-microphone fa-3x text-danger mb-3"></i>
-                                        <p>Say: "My voice is my password"</p>
-                                        <button type="button" class="btn btn-danger" id="recordBtn">
-                                            <i class="fas fa-record-vinyl me-2"></i>Start Recording
-                                        </button>
-                                        <button type="button" class="btn btn-success d-none" id="stopBtn">
-                                            <i class="fas fa-stop me-2"></i>Stop Recording
-                                        </button>
+
+                            <!-- Biometric area -->
+                            <div id="biometricArea" style="display:none;" class="mt-4 text-center">
+                                <video id="videoPreview" width="320" height="240" autoplay style="display:none;"></video>
+                                <canvas id="canvas" width="320" height="240" style="display:none;"></canvas>
+
+                                <div id="audioControls" style="display:none;">
+                                    <i class="fas fa-microphone fa-3x text-danger mb-2"></i>
+                                    <p class="small-muted">Say the passphrase: "My voice is my password"</p>
+                                    <div class="d-flex justify-content-center gap-2">
+                                        <button id="recordBtn" class="btn btn-danger btn-icon" type="button" onclick="startVoiceRecording()"><i class="fas fa-circle"></i>Start</button>
+                                        <button id="stopBtn" class="btn btn-success btn-icon d-none" type="button" onclick="stopVoiceRecording()"><i class="fas fa-stop"></i>Stop</button>
                                     </div>
                                 </div>
-                                
-                                <div class="text-center mt-3">
-                                    <button type="button" class="btn btn-secondary me-2" onclick="cancelBiometric()">Cancel</button>
-                                    <button type="button" class="btn btn-primary" id="authenticateBtn" onclick="authenticate()" style="display: none;">
-                                        Authenticate
-                                    </button>
+
+                                <div class="mt-3">
+                                    <button class="btn btn-secondary me-2" onclick="cancelBiometric()">Cancel</button>
+                                    <button id="authenticateBtn" class="btn btn-primary" style="display:none;" onclick="authenticate()">Authenticate</button>
                                 </div>
                             </div>
-                            
-                            <div id="loginStatus"></div>
+
+                            <div id="loginStatus" class="mt-3"></div>
                         </div>
                     </div>
                 </div>
             </div>
-
-            <!-- Register Tab -->
+            <!-- REGISTER -->
             <div class="tab-pane fade" id="register">
                 <div class="row justify-content-center">
-                    <div class="col-md-8">
-                        <div class="auth-container p-5">
-                            <div class="text-center mb-4">
-                                <h2 class="fw-bold text-dark">
-                                    <i class="fas fa-user-plus me-2"></i>Create Account
-                                </h2>
-                                <p class="text-muted">Register with biometric authentication</p>
+                    <div class="col-lg-10">
+                        <div class="auth-container">
+                            <div class="text-center mb-3">
+                                <h3 class="fw-bold"><i class="fas fa-user-plus me-2"></i>Create Account</h3>
+                                <p class="small-muted">Register with biometric data (multi-sample supported)</p>
                             </div>
-                            
+
                             <form id="registerForm">
-                                <div class="row">
-                                    <div class="col-md-6 mb-3">
+                                <div class="row g-2">
+                                    <div class="col-md-6">
                                         <label class="form-label">Username</label>
-                                        <input type="text" class="form-control" id="regUsername" required>
+                                        <input id="regUsername" class="form-control" type="text" required/>
                                     </div>
-                                    <div class="col-md-6 mb-3">
+                                    <div class="col-md-6">
                                         <label class="form-label">Email</label>
-                                        <input type="email" class="form-control" id="regEmail" required>
+                                        <input id="regEmail" class="form-control" type="email" required/>
                                     </div>
                                 </div>
-                                
-                                <div class="mb-3">
+
+                                <div class="mb-3 mt-2">
                                     <label class="form-label">Password</label>
-                                    <input type="password" class="form-control" id="regPassword" required>
+                                    <input id="regPassword" class="form-control" type="password" required/>
                                 </div>
-                                
+
                                 <div class="row text-center mb-3">
-                                    <div class="col-md-6 mb-3">
-                                        <h5>Face Registration</h5>
-                                        <button type="button" class="btn biometric-btn w-100" onclick="captureFace()">
-                                            <i class="fas fa-camera me-2"></i>Capture Face
-                                        </button>
-                                        <div id="faceStatus" class="mt-2"></div>
+                                    <div class="col-md-6 mb-2">
+                                        <h6>Face Registration (capture multiple samples)</h6>
+                                        <button type="button" class="btn biometric-btn w-100" onclick="captureFaceSample()"><i class="fas fa-camera me-2"></i>Capture Face Sample</button>
+                                        <div id="faceStatus" class="mt-2 small-muted"></div>
                                     </div>
-                                    
-                                    <div class="col-md-6 mb-3">
-                                        <h5>Voice Registration</h5>
-                                        <button type="button" class="btn biometric-btn voice-btn w-100" onclick="captureVoice()">
-                                            <i class="fas fa-microphone me-2"></i>Record Voice
-                                        </button>
-                                        <div id="voiceStatus" class="mt-2"></div>
+
+                                    <div class="col-md-6 mb-2">
+                                        <h6>Voice Registration</h6>
+                                        <button type="button" class="btn biometric-btn voice-btn w-100" onclick="showVoiceCaptureUI()"><i class="fas fa-microphone me-2"></i>Record Voice</button>
+                                        <div id="voiceStatus" class="mt-2 small-muted"></div>
                                     </div>
                                 </div>
-                                
-                                <!-- Biometric Capture Area -->
-                                <div id="captureArea" style="display: none;" class="mb-3">
-                                    <div class="text-center">
-                                        <video id="regVideo" width="300" height="225" autoplay style="display: none;"></video>
-                                        <canvas id="regCanvas" width="300" height="225" style="display: none;"></canvas>
-                                        
-                                        <div id="regAudioControls" style="display: none;">
-                                            <i class="fas fa-microphone fa-3x text-danger mb-3"></i>
-                                            <p>Say: "My voice is my password"</p>
-                                            <button type="button" class="btn btn-danger" id="regRecordBtn">
-                                                <i class="fas fa-record-vinyl me-2"></i>Start Recording
-                                            </button>
-                                            <button type="button" class="btn btn-success d-none" id="regStopBtn">
-                                                <i class="fas fa-stop me-2"></i>Stop Recording
-                                            </button>
+
+                                <!-- Capture area reused for both face & voice -->
+                                <div id="captureArea" style="display:none;" class="text-center mb-3">
+                                    <video id="regVideo" width="320" height="240" autoplay style="display:none;"></video>
+                                    <canvas id="regCanvas" width="320" height="240" style="display:none;"></canvas>
+
+                                    <div id="regAudioControls" style="display:none;">
+                                        <i class="fas fa-microphone fa-3x text-danger mb-2"></i>
+                                        <p class="small-muted">Say the passphrase: "My voice is my password"</p>
+                                        <div class="d-flex justify-content-center gap-2">
+                                            <button id="regRecordBtn" class="btn btn-danger btn-icon" type="button" onclick="startVoiceRecording()">Start</button>
+                                            <button id="regStopBtn" class="btn btn-success btn-icon d-none" type="button" onclick="stopVoiceRecording()">Stop</button>
                                         </div>
                                     </div>
-                                    
-                                    <div class="text-center mt-3">
-                                        <button type="button" class="btn btn-secondary me-2" onclick="cancelCapture()">Cancel</button>
-                                        <button type="button" class="btn btn-success" id="captureBtn" onclick="saveBiometric()" style="display: none;">
-                                            Save
-                                        </button>
+
+                                    <div class="mt-3">
+                                        <button class="btn btn-secondary me-2" onclick="cancelCapture()">Cancel</button>
+                                        <button id="captureSaveBtn" class="btn btn-success" style="display:none;" onclick="saveCaptured()">Save</button>
                                     </div>
                                 </div>
-                                
-                                <div class="text-center">
-                                    <button type="submit" class="btn btn-primary btn-lg">
-                                        <i class="fas fa-user-plus me-2"></i>Create Account
-                                    </button>
+
+                                <div class="mt-3 text-center">
+                                    <button class="btn btn-primary btn-lg" type="submit"><i class="fas fa-user-plus me-2"></i>Create Account</button>
                                 </div>
                             </form>
-                            
-                            <div id="registerStatus"></div>
+
+                            <div id="registerStatus" class="mt-3"></div>
+                            <div class="mt-2 small-muted">Tip: capture 3 face samples from slightly different angles for better recognition.</div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Dashboard Tab -->
+            <!-- DASHBOARD -->
             <div class="tab-pane fade" id="dashboard">
                 <div class="row justify-content-center">
-                    <div class="col-md-10">
-                        <div class="dashboard p-5">
-                            <div class="d-flex justify-content-between align-items-center mb-4">
-                                <h2 class="fw-bold text-dark">
-                                    <i class="fas fa-tachometer-alt me-2"></i>Dashboard
-                                </h2>
-                                <button class="btn btn-outline-danger" onclick="logout()">
-                                    <i class="fas fa-sign-out-alt me-2"></i>Logout
-                                </button>
+                    <div class="col-12">
+                        <div class="dashboard">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h4 class="fw-bold"><i class="fas fa-tachometer-alt me-2"></i>Dashboard</h4>
+                                <div>
+                                    <button class="btn btn-outline-danger" onclick="logout()"><i class="fas fa-sign-out-alt me-2"></i>Logout</button>
+                                </div>
                             </div>
-                            
-                            <div class="row">
-                                <div class="col-md-4 mb-4">
-                                    <div class="card feature-card">
-                                        <div class="card-body text-center">
-                                            <i class="fas fa-user fa-3x mb-3"></i>
-                                            <h5>Profile</h5>
-                                            <p id="userInfo">Welcome back!</p>
-                                        </div>
+
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <div class="card feature-card p-3 text-center">
+                                        <i class="fas fa-user fa-3x mb-2 text-primary"></i>
+                                        <h6>Profile</h6>
+                                        <p id="userInfo" class="small-muted mb-0">Welcome back!</p>
                                     </div>
                                 </div>
-                                
-                                <div class="col-md-4 mb-4">
-                                    <div class="card feature-card">
-                                        <div class="card-body text-center">
-                                            <i class="fas fa-shield-alt fa-3x mb-3"></i>
-                                            <h5>Security</h5>
-                                            <p>Biometric authentication enabled</p>
-                                        </div>
+                                <div class="col-md-4">
+                                    <div class="card feature-card p-3 text-center">
+                                        <i class="fas fa-shield-alt fa-3x mb-2 text-success"></i>
+                                        <h6>Security</h6>
+                                        <p class="small-muted mb-0">Biometric authentication enabled</p>
                                     </div>
                                 </div>
-                                
-                                <div class="col-md-4 mb-4">
-                                    <div class="card feature-card">
-                                        <div class="card-body text-center">
-                                            <i class="fas fa-history fa-3x mb-3"></i>
-                                            <h5>Login History</h5>
-                                            <p>Last login: <span id="lastLogin">Just now</span></p>
-                                        </div>
+                                <div class="col-md-4">
+                                    <div class="card feature-card p-3 text-center">
+                                        <i class="fas fa-history fa-3x mb-2 text-info"></i>
+                                        <h6>Login History</h6>
+                                        <p class="small-muted mb-0">Last login: <span id="lastLogin">Never</span></p>
                                     </div>
                                 </div>
                             </div>
-                            
-                            <div class="row">
-                                <div class="col-12">
-                                    <div class="card">
-                                        <div class="card-header">
-                                            <h5><i class="fas fa-cog me-2"></i>Account Settings</h5>
-                                        </div>
-                                        <div class="card-body">
-                                            <div class="row">
-                                                <div class="col-md-6">
-                                                    <button class="btn btn-primary w-100 mb-2">
-                                                        <i class="fas fa-microphone me-2"></i>Update Voice Data
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            
-                                            <div class="row mt-3">
-                                                <div class="col-12">
-                                                    <button class="btn btn-info w-100" onclick="loadLoginHistory()">
-                                                        <i class="fas fa-history me-2"></i>View Login History
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <!-- Login History Display -->
-                            <div id="loginHistoryContainer" style="display: none;" class="mt-4">
+
+                            <div class="mt-3">
                                 <div class="card">
-                                    <div class="card-header">
-                                        <h5><i class="fas fa-clock me-2"></i>Recent Login History</h5>
+                                    <div class="card-header bg-primary text-white">
+                                        <h6 class="mb-0"><i class="fas fa-cog me-2"></i>Account Settings</h6>
                                     </div>
                                     <div class="card-body">
-                                        <div id="loginHistoryData"></div>
+                                        <div class="row g-2">
+                                            <div class="col-md-6">
+                                                <button class="btn btn-primary w-100" onclick="updateFaceData()"><i class="fas fa-camera me-2"></i>Update Face Data</button>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <button class="btn btn-primary w-100" onclick="updateVoiceData()"><i class="fas fa-microphone me-2"></i>Update Voice Data</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-3">
+                                            <button class="btn btn-info w-100" onclick="loadLoginHistory()"><i class="fas fa-history me-2"></i>View Login History</button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
+
+                            <div id="loginHistoryContainer" style="display:none;" class="mt-3">
+                                <div class="card">
+                                    <div class="card-header bg-info text-white"><h6 class="mb-0"><i class="fas fa-clock me-2"></i>Recent Login History</h6></div>
+                                    <div class="card-body"><div id="loginHistoryData"></div></div>
+                                </div>
+                            </div>
+
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Admin/Data View Tab -->
+            <!-- ADMIN / VIEW DATA -->
             <div class="tab-pane fade" id="admin">
                 <div class="row justify-content-center">
-                    <div class="col-md-10">
-                        <div class="dashboard p-5">
-                            <div class="d-flex justify-content-between align-items-center mb-4">
-                                <h2 class="fw-bold text-dark">
-                                    <i class="fas fa-database me-2"></i>Database View
-                                </h2>
-                                <button class="btn btn-primary" onclick="loadAllUsers()">
-                                    <i class="fas fa-sync me-2"></i>Refresh Data
-                                </button>
+                    <div class="col-12">
+                        <div class="dashboard">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h4 class="fw-bold"><i class="fas fa-database me-2"></i>Database View</h4>
+                                <button class="btn btn-primary" onclick="loadAllUsers()"><i class="fas fa-sync me-2"></i>Refresh Data</button>
                             </div>
-                            
-                            <div class="row">
-                                <div class="col-12 mb-4">
-                                    <div class="card">
-                                        <div class="card-header">
-                                            <h5><i class="fas fa-users me-2"></i>Registered Users</h5>
-                                        </div>
-                                        <div class="card-body">
-                                            <div id="usersData" class="data-view">
-                                                <p class="text-muted">Click "Refresh Data" to load users from MySQL database</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+
+                            <div class="card mb-3">
+                                <div class="card-header bg-primary text-white"><h6 class="mb-0"><i class="fas fa-users me-2"></i>Registered Users</h6></div>
+                                <div class="card-body"><div id="usersData" class="data-view"><p class="small-muted">Click "Refresh Data" to load users</p></div></div>
                             </div>
-                            
-                            <div class="row">
+
+                            <div class="row g-3">
                                 <div class="col-md-6">
                                     <div class="card">
-                                        <div class="card-header">
-                                            <h6><i class="fas fa-chart-bar me-2"></i>Statistics</h6>
-                                        </div>
+                                        <div class="card-header bg-success text-white"><h6 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Statistics</h6></div>
                                         <div class="card-body">
-                                            <div id="statsData">
-                                                <p><strong>Total Users:</strong> <span id="totalUsers">0</span></p>
-                                                <p><strong>Face Registrations:</strong> <span id="faceCount">0</span></p>
-                                                <p><strong>Voice Registrations:</strong> <span id="voiceCount">0</span></p>
-                                            </div>
+                                            <p><strong>Total Users:</strong> <span id="totalUsers">0</span></p>
+                                            <p><strong>Face Registrations:</strong> <span id="faceCount">0</span></p>
+                                            <p><strong>Voice Registrations:</strong> <span id="voiceCount">0</span></p>
                                         </div>
                                     </div>
                                 </div>
-                                
+
                                 <div class="col-md-6">
                                     <div class="card">
-                                        <div class="card-header">
-                                            <h6><i class="fas fa-server me-2"></i>Connection Status</h6>
-                                        </div>
-                                        <div class="card-body">
-                                            <div id="connectionStatus">
-                                                <p class="text-warning">
-                                                    <i class="fas fa-exclamation-triangle me-2"></i>
-                                                    Backend not connected. Install dependencies and run server.
-                                                </p>
-                                            </div>
-                                        </div>
+                                        <div class="card-header bg-info text-white"><h6 class="mb-0"><i class="fas fa-server me-2"></i>Connection Status</h6></div>
+                                        <div class="card-body"><div id="connectionStatus"><p class="text-warning"><i class="fas fa-exclamation-triangle me-2"></i>Backend not connected</p></div></div>
                                     </div>
                                 </div>
                             </div>
+
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
 
+        </div> <!-- tab content -->
+    </div> <!-- container -->
+    <!-- Bootstrap JS -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
-    <script>
-        // Global variables
-        let currentStream = null;
-        let mediaRecorder = null;
-        let recordedChunks = [];
-        let currentAuthType = null;
-        let currentUser = null;
-        
-        // API Base URL - change this to your backend URL
-        const API_BASE = 'http://localhost:3000/api';
 
-        // Initialize the application
-        document.addEventListener('DOMContentLoaded', function() {
-            console.log('Biometric Authentication System Loaded');
-            
-            // Form submission handlers
-            document.getElementById('loginForm').addEventListener('submit', handlePasswordLogin);
-            document.getElementById('registerForm').addEventListener('submit', handleRegistration);
-            
-            // Audio recording handlers
-            document.getElementById('recordBtn').addEventListener('click', startVoiceRecording);
-            document.getElementById('stopBtn').addEventListener('click', stopVoiceRecording);
-            document.getElementById('regRecordBtn').addEventListener('click', startVoiceRecording);
-            document.getElementById('regStopBtn').addEventListener('click', stopVoiceRecording);
-            
-            // Test backend connection
-            testBackendConnection();
+    <script>
+    /*******************************
+     * Global variables & defaults *
+     *******************************/
+    let currentStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let currentAuthType = null;
+    let currentUser = null;
+
+    // Multi-sample face capture during registration
+    window.tempFaceSamples = []; // array of base64 images
+    window.tempVoiceData = null; // array of blobs
+    window.API_BASE = 'http://localhost:3000/api'; // change if needed
+
+    /*******************************
+     * Init
+     *******************************/
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('Biometric Authentication System Loaded');
+        document.getElementById('loginForm').addEventListener('submit', handlePasswordLogin);
+        document.getElementById('registerForm').addEventListener('submit', handleRegistration);
+
+        // record buttons (page-level)
+        document.getElementById('recordBtn')?.addEventListener('click', startVoiceRecording);
+        document.getElementById('stopBtn')?.addEventListener('click', stopVoiceRecording);
+        document.getElementById('regRecordBtn')?.addEventListener('click', startVoiceRecording);
+        document.getElementById('regStopBtn')?.addEventListener('click', stopVoiceRecording);
+
+        testBackendConnection();
+    });
+
+    /*******************************
+     * API helper
+     *******************************/
+    async function apiRequest(endpoint, method='GET', data=null) {
+        try {
+            const options = { method, headers: { 'Content-Type':'application/json' } };
+            if (data) options.body = JSON.stringify(data);
+            const res = await fetch(`${API_BASE}${endpoint}`, options);
+            // try to parse json, but handle non-json gracefully
+            const txt = await res.text();
+            try { return JSON.parse(txt); } catch(e) { return { success: res.ok, raw: txt }; }
+        } catch (err) {
+            console.error('API request failed', err);
+            return { success:false, message:'Backend connection failed' };
+        }
+    }
+
+    async function testBackendConnection() {
+        const result = await apiRequest('/users');
+        if (result && result.success) {
+            document.getElementById('connectionStatus').innerHTML = `<p class="text-success mb-0"><i class="fas fa-check-circle me-2"></i>Backend connected</p>`;
+            console.log('Backend connected');
+        } else {
+            document.getElementById('connectionStatus').innerHTML = `<p class="text-danger mb-0"><i class="fas fa-times-circle me-2"></i>Backend connection failed</p>`;
+            console.log('Backend not connected');
+        }
+    }
+
+    /*******************************
+     * Load and display users (admin)
+     *******************************/
+    async function loadAllUsers() {
+        const result = await apiRequest('/users');
+        if (result && result.success) {
+            displayUsersData(result.users || []);
+            updateStats(result.users || []);
+        } else {
+            document.getElementById('usersData').innerHTML = `<p class="text-danger">Failed to load users: ${result.message || 'unknown'}</p>`;
+        }
+    }
+
+    function displayUsersData(users) {
+        if (!users || users.length === 0) {
+            document.getElementById('usersData').innerHTML = `<p class="small-muted">No users registered yet</p>`;
+            return;
+        }
+        let html = `<div class="table-responsive"><table class="table table-striped table-hover"><thead class="table-dark"><tr>
+            <th>ID</th><th>Username</th><th>Email</th><th>Biometrics</th><th>Created</th><th>Last Login</th><th>Actions</th>
+        </tr></thead><tbody>`;
+
+        users.forEach(user => {
+            const biometrics = [];
+            if (user.face_data) biometrics.push('<span class="badge bg-primary">Face</span>');
+            if (user.voice_data) biometrics.push('<span class="badge bg-success">Voice</span>');
+            const created = user.created_at ? new Date(user.created_at).toLocaleDateString() : '-';
+            const lastLogin = user.last_login ? new Date(user.last_login).toLocaleString() : 'Never';
+            html += `<tr>
+                <td>${user.id}</td>
+                <td><strong>${escapeHtml(user.username)}</strong></td>
+                <td>${escapeHtml(user.email || '')}</td>
+                <td>${biometrics.join(' ') || '<span class="badge badge-empty">None</span>'}</td>
+                <td>${created}</td>
+                <td>${lastLogin}</td>
+                <td>
+                    <button class="btn btn-sm btn-danger" onclick="deleteUser(${user.id})" title="Delete user"><i class="fas fa-trash"></i></button>
+                    <button class="btn btn-sm btn-secondary ms-1" onclick="adminPreviewFace(${user.id})" title="Preview face"> <i class="fas fa-eye"></i></button>
+                </td>
+            </tr>`;
         });
 
-        // Backend API Functions
-        async function apiRequest(endpoint, method = 'GET', data = null) {
+        html += `</tbody></table></div>`;
+        document.getElementById('usersData').innerHTML = html;
+    }
+
+    function updateStats(users) {
+        users = users || [];
+        document.getElementById('totalUsers').textContent = users.length;
+        document.getElementById('faceCount').textContent = users.filter(u => u.face_data).length;
+        document.getElementById('voiceCount').textContent = users.filter(u => u.voice_data).length;
+    }
+
+    /*******************************
+     * small util functions
+     *******************************/
+    function escapeHtml(s) {
+        if (!s) return '';
+        return String(s).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; });
+    }
+    </script>
+    <script>
+    /*******************************
+     * Registration flow
+     *******************************/
+    async function handleRegistration(e) {
+        e.preventDefault();
+        const username = document.getElementById('regUsername').value.trim();
+        const email = document.getElementById('regEmail').value.trim();
+        const password = document.getElementById('regPassword').value;
+
+        if (!username || !email || !password) {
+            showStatus('registerStatus','Please fill all fields','danger'); return;
+        }
+
+        // Ensure we have at least one face sample or voice
+        const faceSamples = window.tempFaceSamples || [];
+        const voiceData = window.tempVoiceData ? await blobsToBase64(window.tempVoiceData) : null;
+
+        const payload = { username, email, password, faceSamples, voiceData };
+        showStatus('registerStatus','Creating account...','info');
+
+        const result = await apiRequest('/register','POST',payload);
+        if (result && result.success) {
+            showStatus('registerStatus','Account created successfully!','success');
+            // reset temp
+            window.tempFaceSamples = [];
+            window.tempVoiceData = null;
+            setTimeout(()=> {
+                document.querySelector('[href="#login"]').click();
+                document.getElementById('registerForm').reset();
+                document.getElementById('faceStatus').innerHTML = '';
+                document.getElementById('voiceStatus').innerHTML = '';
+            },1200);
+        } else {
+            showStatus('registerStatus', `Registration failed: ${result.message || 'unknown'}`,'danger');
+        }
+    }
+
+    /*******************************
+     * Capture face (multi-sample)
+     *******************************/
+    async function captureFaceSample() {
+        try {
+            // show capture area for face
+            document.getElementById('captureArea').style.display = 'block';
+            document.getElementById('regVideo').style.display = 'block';
+            document.getElementById('regCanvas').style.display = 'none';
+            document.getElementById('regAudioControls').style.display = 'none';
+            document.getElementById('captureSaveBtn').style.display = 'inline-block';
+
+            currentStream = await navigator.mediaDevices.getUserMedia({ video:true });
+            document.getElementById('regVideo').srcObject = currentStream;
+
+            // set save action
+            document.getElementById('captureSaveBtn').onclick = () => saveFaceSample();
+
+            showStatus('faceStatus','Position face and click Save to capture sample','info');
+        } catch(err) {
+            console.error('captureFaceSample',err);
+            showStatus('faceStatus','Camera access denied or not available','danger');
+        }
+    }
+
+    function saveFaceSample() {
+        try {
+            const video = document.getElementById('regVideo');
+            const canvas = document.getElementById('regCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 320; canvas.height = 240;
+            ctx.drawImage(video,0,0,canvas.width,canvas.height);
+            const data = canvas.toDataURL('image/jpeg', 0.75);
+
+            window.tempFaceSamples = window.tempFaceSamples || [];
+            window.tempFaceSamples.push(data);
+
+            showStatus('faceStatus', `<span class="badge bg-success">Face sample saved (${window.tempFaceSamples.length})</span>`,'success');
+            cancelCapture();
+        } catch(err) {
+            console.error('saveFaceSample',err);
+            showStatus('faceStatus','Failed to save face sample','danger');
+        }
+    }
+
+    /*******************************
+     * Voice registration UI
+     *******************************/
+    function showVoiceCaptureUI() {
+        document.getElementById('captureArea').style.display = 'block';
+        document.getElementById('regVideo').style.display = 'none';
+        document.getElementById('regCanvas').style.display = 'none';
+        document.getElementById('regAudioControls').style.display = 'block';
+        document.getElementById('captureSaveBtn').style.display = 'inline-block';
+        document.getElementById('captureSaveBtn').onclick = () => saveVoiceSample();
+        showStatus('voiceStatus','Click Start and say the passphrase clearly','info');
+    }
+
+    function saveVoiceSample() {
+        if (!recordedChunks || recordedChunks.length === 0) {
+            showStatus('voiceStatus','No audio recorded','danger'); return;
+        }
+        // Save chunks array for registration
+        window.tempVoiceData = Array.from(recordedChunks);
+        showStatus('voiceStatus','<span class="badge bg-success">Voice sample saved</span>','success');
+        cancelCapture();
+    }
+
+    /*******************************
+     * Voice recording (shared for login & register)
+     *******************************/
+    async function startVoiceRecording() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+            mediaRecorder = new MediaRecorder(stream);
+            recordedChunks = [];
+
+            mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) recordedChunks.push(ev.data); };
+            mediaRecorder.onstop = () => { stream.getTracks().forEach(t=>t.stop()); };
+
+            mediaRecorder.start();
+            // UI toggle
+            document.getElementById('recordBtn')?.classList.add('d-none');
+            document.getElementById('stopBtn')?.classList.remove('d-none');
+            document.getElementById('regRecordBtn')?.classList.add('d-none');
+            document.getElementById('regStopBtn')?.classList.remove('d-none');
+
+            showStatus('registerStatus','Recording...','info');
+        } catch(err) {
+            console.error('startVoiceRecording',err);
+            showStatus('registerStatus','Microphone access denied','danger');
+        }
+    }
+
+    function stopVoiceRecording() {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+        }
+        // UI toggle
+        document.getElementById('recordBtn')?.classList.remove('d-none');
+        document.getElementById('stopBtn')?.classList.add('d-none');
+        document.getElementById('regRecordBtn')?.classList.remove('d-none');
+        document.getElementById('regStopBtn')?.classList.add('d-none');
+
+        // show authenticate or save depending on context
+        if (document.getElementById('captureArea').style.display === 'block') {
+            document.getElementById('captureSaveBtn').style.display = 'inline-block';
+        } else {
+            document.getElementById('authenticateBtn').style.display = 'inline-block';
+        }
+
+        showStatus('registerStatus','Recording stopped','success');
+    }
+
+    async function blobsToBase64(blobs) {
+        // blobs is array of Blob/BlobParts
+        const fullBlob = new Blob(blobs, { type:'audio/webm' });
+        return await blobToBase64(fullBlob);
+    }
+
+    function blobToBase64(blob) {
+        return new Promise((resolve,reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    /*******************************
+     * Cancel capture (stop stream etc)
+     *******************************/
+    function cancelCapture() {
+        if (currentStream) {
+            currentStream.getTracks().forEach(t => t.stop());
+            currentStream = null;
+        }
+        document.getElementById('captureArea').style.display = 'none';
+        document.getElementById('captureSaveBtn').style.display = 'none';
+        document.getElementById('authenticateBtn').style.display = 'none';
+        if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+        recordedChunks = [];
+    }
+
+    /*******************************
+     * Password login handler
+     *******************************/
+    async function handlePasswordLogin(e) {
+        e.preventDefault();
+        const username = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value;
+        if (!username || !password) { showStatus('loginStatus','Please enter username and password','danger'); return; }
+
+        showStatus('loginStatus','Authenticating...','info');
+        const result = await apiRequest('/login/password','POST',{ username, password });
+        if (result && result.success) {
+            showStatus('loginStatus','Login successful','success');
+            loginSuccess(result.user);
+        } else {
+            showStatus('loginStatus',result.message || 'Login failed','danger');
+        }
+    }
+
+    /*******************************
+     * Authenticate (face or voice)
+     *******************************/
+    async function authenticate() {
+        const username = document.getElementById('loginUsername').value.trim();
+        if (!username) { showStatus('loginStatus','Please enter username first','danger'); return; }
+        if (currentAuthType === 'face') await authenticateFace(username);
+        else if (currentAuthType === 'voice') await authenticateVoice(username);
+    }
+
+    </script>
+    <script>
+    /*******************************
+     * Face comparison (pixel-based)
+     * - Compares two base64 images by drawing to canvas
+     * - Returns similarity 0..1
+     *******************************/
+    async function compareFaces(face1Data, face2Data) {
+        // We will resize both into a small canvas and compare pixel difference
+        return new Promise((resolve) => {
             try {
-                const options = {
-                    method: method,
-                    headers: {
-                        'Content-Type': 'application/json',
-                    }
-                };
-                
-                if (data) {
-                    options.body = JSON.stringify(data);
+                const img1 = new Image();
+                const img2 = new Image();
+                let loaded = 0;
+                function checkDone() {
+                    loaded++;
+                    if (loaded < 2) return;
+                    // create temp canvas
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const W = 80, H = 80;
+                    canvas.width = W; canvas.height = H;
+
+                    // draw image 1
+                    ctx.clearRect(0,0,W,H);
+                    ctx.drawImage(img1, 0, 0, W, H);
+                    const d1 = ctx.getImageData(0,0,W,H).data;
+
+                    // draw image 2
+                    ctx.clearRect(0,0,W,H);
+                    ctx.drawImage(img2, 0, 0, W, H);
+                    const d2 = ctx.getImageData(0,0,W,H).data;
+
+                    // calculate absolute diff
+                    let diff = 0;
+                    for (let i=0; i<d1.length; i++) diff += Math.abs(d1[i] - d2[i]);
+                    const max = d1.length * 255;
+                    const similarity = 1 - (diff / max);
+                    resolve(similarity);
                 }
-                
-                const response = await fetch(`${API_BASE}${endpoint}`, options);
-                return await response.json();
-                
-            } catch (error) {
-                console.error('API Request failed:', error);
-                return { success: false, message: 'Backend connection failed' };
-            }
-        }
 
-        async function testBackendConnection() {
-            const result = await apiRequest('/users');
-            
-            if (result.success) {
-                document.getElementById('connectionStatus').innerHTML = `
-                    <p class="text-success">
-                        <i class="fas fa-check-circle me-2"></i>
-                        Backend connected successfully!
-                    </p>
-                `;
-                console.log('✅ Backend connected');
+                img1.crossOrigin = 'anonymous';
+                img2.crossOrigin = 'anonymous';
+                img1.onload = checkDone; img2.onload = checkDone;
+                img1.onerror = () => resolve(0);
+                img2.onerror = () => resolve(0);
+                img1.src = face1Data;
+                img2.src = face2Data;
+            } catch (err) {
+                console.error('compareFaces error',err);
+                resolve(0);
+            }
+        });
+    }
+
+    /*******************************
+     * Authenticate with face
+     * - Pulls all users, matches face samples
+     * - Accepts username only if best match belongs to same username
+     *******************************/
+    async function authenticateFace(username) {
+        try {
+            showStatus('loginStatus','Analyzing face...','info');
+            // capture current frame
+            const video = document.getElementById('videoPreview');
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = video.videoWidth || 320;
+            canvas.height = video.videoHeight || 240;
+            ctx.drawImage(video,0,0,canvas.width,canvas.height);
+            const currentFaceData = canvas.toDataURL('image/jpeg',0.8);
+
+            const allUsersResult = await apiRequest('/users');
+            if (!allUsersResult || !allUsersResult.success || !allUsersResult.users) {
+                showStatus('loginStatus','Could not verify face against database','danger'); return;
+            }
+            let matchedUser = null;
+            let bestSimilarity = 0;
+
+            // For each user with face_data (could be multiple samples)
+            for (const user of allUsersResult.users) {
+                if (!user.face_data) continue;
+                // user.face_data may be stored as an array or single string depending on backend
+                const samples = Array.isArray(user.face_data) ? user.face_data : [user.face_data];
+                for (const sample of samples) {
+                    const sim = await compareFaces(currentFaceData, sample);
+                    if (sim > bestSimilarity) {
+                        bestSimilarity = sim;
+                        matchedUser = user;
+                    }
+                }
+            }
+
+            // Adjust threshold as needed (0.72-0.82 works for many demos)
+            const THRESHOLD = 0.76;
+            if (matchedUser && bestSimilarity >= THRESHOLD) {
+                // If username entered does not match matchedUser, treat as suspicious
+                if (matchedUser.username !== username) {
+                    showStatus('loginStatus', `⚠️ Face matches "${matchedUser.username}" (score ${bestSimilarity.toFixed(2)}). Username "${username}" mismatch — access denied.`, 'danger');
+                    // log attempt
+                    await apiRequest('/login/attempt','POST',{ username, actualUser: matchedUser.username, authType:'face', success:false, reason:'username mismatch' });
+                    return;
+                }
+
+                // forward to backend to validate if needed
+                const result = await apiRequest('/login/face','POST',{ username: matchedUser.username, faceData: currentFaceData });
+                if (result && result.success) {
+                    showStatus('loginStatus', `✅ Face recognized as ${matchedUser.username}!`,'success');
+                    loginSuccess(result.user);
+                } else {
+                    // fallback: allow login locally if backend not available but matchedUser found
+                    if (result && result.message && result.message.includes('not available')) {
+                        showStatus('loginStatus', `✅ Face recognized as ${matchedUser.username} (offline). Logging in locally.`,'success');
+                        loginSuccess(matchedUser);
+                    } else {
+                        showStatus('loginStatus', result.message || 'Face authentication failed','danger');
+                    }
+                }
             } else {
-                document.getElementById('connectionStatus').innerHTML = `
-                    <p class="text-danger">
-                        <i class="fas fa-times-circle me-2"></i>
-                        Backend connection failed. Start your server first.
-                    </p>
-                `;
-                console.log('❌ Backend not connected');
+                showStatus('loginStatus','❌ Face not recognized. Try again or register.','danger');
             }
+        } catch(err) {
+            console.error('authenticateFace',err);
+            showStatus('loginStatus','Face authentication error','danger');
         }
+    }
 
-        async function loadAllUsers() {
-            const result = await apiRequest('/users');
-            
-            if (result.success) {
-                displayUsersData(result.users);
-                updateStats(result.users);
-            } else {
-                document.getElementById('usersData').innerHTML = `
-                    <p class="text-danger">Failed to load users: ${result.message}</p>
-                `;
-            }
-        }
-
-        function displayUsersData(users) {
-            if (users.length === 0) {
-                document.getElementById('usersData').innerHTML = `
-                    <p class="text-muted">No users registered yet</p>
-                `;
-                return;
-            }
-            
-            let html = '<div class="table-responsive"><table class="table table-striped">';
-            html += '<thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Biometrics</th><th>Created</th><th>Last Login</th></tr></thead><tbody>';
-            
-            users.forEach(user => {
-                const biometrics = [];
-                if (user.face_data) biometrics.push('Face');
-                if (user.voice_data) biometrics.push('Voice');
-                
-                html += `
-                    <tr>
-                        <td>${user.id}</td>
-                        <td>${user.username}</td>
-                        <td>${user.email}</td>
-                        <td>${biometrics.join(', ') || 'None'}</td>
-                        <td>${new Date(user.created_at).toLocaleDateString()}</td>
-                        <td>${user.last_login ? new Date(user.last_login).toLocaleString() : 'Never'}</td>
-                    </tr>
-                `;
-            });
-            
-            html += '</tbody></table></div>';
-            document.getElementById('usersData').innerHTML = html;
-        }
-
-        function updateStats(users) {
-            const faceCount = users.filter(u => u.face_data).length;
-            const voiceCount = users.filter(u => u.voice_data).length;
-            
-            document.getElementById('totalUsers').textContent = users.length;
-            document.getElementById('faceCount').textContent = faceCount;
-            document.getElementById('voiceCount').textContent = voiceCount;
-        }
-
-        async function loadLoginHistory() {
-            if (!currentUser) return;
-            
-            const result = await apiRequest(`/user/${currentUser.username}/history`);
-            
-            if (result.success) {
-                displayLoginHistory(result.history);
-                document.getElementById('loginHistoryContainer').style.display = 'block';
-            }
-        }
-
-        function displayLoginHistory(history) {
-            if (history.length === 0) {
-                document.getElementById('loginHistoryData').innerHTML = `
-                    <p class="text-muted">No login history available</p>
-                `;
-                return;
-            }
-            
-            let html = '<div class="table-responsive"><table class="table table-sm">';
-            html += '<thead><tr><th>Method</th><th>Time</th><th>Status</th></tr></thead><tbody>';
-            
-            history.forEach(entry => {
-                const status = entry.success ? 
-                    '<span class="badge bg-success">Success</span>' : 
-                    '<span class="badge bg-danger">Failed</span>';
-                    
-                html += `
-                    <tr>
-                        <td><i class="fas fa-${entry.auth_type === 'face' ? 'camera' : entry.auth_type === 'voice' ? 'microphone' : 'key'} me-2"></i>${entry.auth_type}</td>
-                        <td>${new Date(entry.attempt_time).toLocaleString()}</td>
-                        <td>${status}</td>
-                    </tr>
-                `;
-            });
-            
-            html += '</tbody></table></div>';
-            document.getElementById('loginHistoryData').innerHTML = html;
-        }
-
-        // Updated Registration Function
-        async function handleRegistration(event) {
-            event.preventDefault();
-            
-            const username = document.getElementById('regUsername').value;
-            const email = document.getElementById('regEmail').value;
-            const password = document.getElementById('regPassword').value;
-            
-            const registrationData = {
-                username: username,
-                email: email,
-                password: password,
-                faceData: window.tempFaceData || null,
-                voiceData: window.tempVoiceData ? JSON.stringify(window.tempVoiceData) : null
-            };
-            
-            showStatus('registerStatus', 'Creating account...', 'info');
-            
-            const result = await apiRequest('/register', 'POST', registrationData);
-            
-            if (result.success) {
-                showStatus('registerStatus', 'Account created successfully! Data saved to MySQL database.', 'success');
-                
-                console.log('✅ User registered with ID:', result.userId);
-                
-                // Clear temporary data
-                window.tempFaceData = null;
-                window.tempVoiceData = null;
-                
-                // Switch to login tab
-                setTimeout(() => {
-                    document.querySelector('[href="#login"]').click();
-                    document.getElementById('registerForm').reset();
-                    document.getElementById('faceStatus').innerHTML = '';
-                    document.getElementById('voiceStatus').innerHTML = '';
-                }, 2000);
-            } else {
-                showStatus('registerStatus', `Registration failed: ${result.message}`, 'danger');
-            }
-        }
-
-        // Updated Login Functions
-        async function handlePasswordLogin(event) {
-            event.preventDefault();
-            
-            const username = document.getElementById('loginUsername').value;
-            const password = document.getElementById('loginPassword').value;
-            
-            showStatus('loginStatus', 'Authenticating...', 'info');
-            
-            const result = await apiRequest('/login/password', 'POST', { username, password });
-            
-            if (result.success) {
-                showStatus('loginStatus', 'Password login successful!', 'success');
+    /*******************************
+     * Authenticate with voice
+     *******************************/
+    async function authenticateVoice(username) {
+        try {
+            showStatus('loginStatus','Processing voice...','info');
+            if (!recordedChunks || recordedChunks.length === 0) { showStatus('loginStatus','No audio recorded','danger'); return; }
+            const voiceBlob = new Blob(recordedChunks, { type:'audio/webm' });
+            const voiceData = await blobToBase64(voiceBlob);
+            const result = await apiRequest('/login/voice','POST',{ username, voiceData });
+            if (result && result.success) {
+                showStatus('loginStatus','Voice authentication successful!','success');
                 loginSuccess(result.user);
             } else {
-                showStatus('loginStatus', result.message, 'danger');
+                showStatus('loginStatus', result.message || 'Voice authentication failed','danger');
             }
+        } catch(err) {
+            console.error('authenticateVoice',err);
+            showStatus('loginStatus','Voice authentication error','danger');
         }
+    }
 
-        async function authenticate() {
-            const username = document.getElementById('loginUsername').value;
-            
-            if (currentAuthType === 'face') {
-                await authenticateFace(username);
-            } else if (currentAuthType === 'voice') {
-                await authenticateVoice(username);
-            }
+    /*******************************
+     * Start face auth UI
+     *******************************/
+    async function startFaceAuth() {
+        try {
+            const username = document.getElementById('loginUsername').value.trim();
+            if (!username) { showStatus('loginStatus','Please enter username first','danger'); return; }
+
+            currentAuthType = 'face';
+            document.getElementById('biometricArea').style.display = 'block';
+            document.getElementById('videoPreview').style.display = 'block';
+            document.getElementById('canvas').style.display = 'none';
+            document.getElementById('audioControls').style.display = 'none';
+            document.getElementById('authenticateBtn').style.display = 'inline-block';
+
+            currentStream = await navigator.mediaDevices.getUserMedia({ video:true });
+            document.getElementById('videoPreview').srcObject = currentStream;
+
+            showStatus('loginStatus','Position your face and click Authenticate','info');
+        } catch(err) {
+            console.error('startFaceAuth',err);
+            showStatus('loginStatus','Camera access denied or not available','danger');
         }
+    }
 
-        async function authenticateFace(username) {
-            try {
-                showStatus('loginStatus', 'Analyzing face...', 'info');
-                
-                // Capture current frame
-                const video = document.getElementById('videoPreview');
-                const canvas = document.getElementById('canvas');
-                const ctx = canvas.getContext('2d');
-                
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
-                ctx.drawImage(video, 0, 0);
-                
-                const currentFaceData = canvas.toDataURL('image/jpeg');
-                
-                const result = await apiRequest('/login/face', 'POST', {
-                    username: username,
-                    faceData: currentFaceData
-                });
-                
-                if (result.success) {
-                    showStatus('loginStatus', 'Face authentication successful!', 'success');
-                    setTimeout(() => loginSuccess(result.user), 1000);
-                } else {
-                    showStatus('loginStatus', result.message, 'danger');
-                }
-                
-            } catch (error) {
-                console.error('Face authentication error:', error);
-                showStatus('loginStatus', 'Face authentication failed. Please try again.', 'danger');
-            }
-        }
+    function startVoiceAuth() {
+        const username = document.getElementById('loginUsername').value.trim();
+        if (!username) { showStatus('loginStatus','Please enter username first','danger'); return; }
+        currentAuthType = 'voice';
+        document.getElementById('biometricArea').style.display = 'block';
+        document.getElementById('videoPreview').style.display = 'none';
+        document.getElementById('audioControls').style.display = 'block';
+        showStatus('loginStatus','Click Start and speak the passphrase','info');
+    }
 
-        async function authenticateVoice(username) {
-            try {
-                showStatus('loginStatus', 'Processing voice...', 'info');
-                
-                // Convert recorded chunks to base64 for transmission
-                const voiceBlob = new Blob(recordedChunks, { type: 'audio/webm' });
-                const voiceData = await blobToBase64(voiceBlob);
-                
-                const result = await apiRequest('/login/voice', 'POST', {
-                    username: username,
-                    voiceData: voiceData
-                });
-                
-                if (result.success) {
-                    showStatus('loginStatus', 'Voice authentication successful!', 'success');
-                    setTimeout(() => loginSuccess(result.user), 1000);
-                } else {
-                    showStatus('loginStatus', result.message, 'danger');
-                }
-                
-            } catch (error) {
-                console.error('Voice authentication error:', error);
-                showStatus('loginStatus', 'Voice authentication failed. Please try again.', 'danger');
-            }
-        }
+    /*******************************
+     * Cancel biometric
+     *******************************/
+    function cancelBiometric() {
+        if (currentStream) { currentStream.getTracks().forEach(t=>t.stop()); currentStream = null; }
+        document.getElementById('biometricArea').style.display = 'none';
+        document.getElementById('authenticateBtn').style.display = 'none';
+        currentAuthType = null;
+        showStatus('loginStatus','Authentication cancelled','info');
+    }
 
-        // Utility function to convert blob to base64
-        function blobToBase64(blob) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = reject;
-                reader.readAsDataURL(blob);
-            });
-        }
-
-        // Face Authentication Functions
-        async function startFaceAuth() {
-            try {
-                const username = document.getElementById('loginUsername').value;
-                if (!username) {
-                    showStatus('loginStatus', 'Please enter your username first', 'danger');
-                    return;
-                }
-                
-                currentAuthType = 'face';
-                document.getElementById('biometricArea').style.display = 'block';
-                document.getElementById('videoPreview').style.display = 'block';
-                document.getElementById('audioControls').style.display = 'none';
-                
-                // Start camera
-                currentStream = await navigator.mediaDevices.getUserMedia({ video: true });
-                document.getElementById('videoPreview').srcObject = currentStream;
-                
-                showStatus('loginStatus', 'Position your face in the camera and click Authenticate', 'info');
-                document.getElementById('authenticateBtn').style.display = 'inline-block';
-                
-            } catch (error) {
-                console.error('Error accessing camera:', error);
-                showStatus('loginStatus', 'Camera access denied or not available', 'danger');
-            }
-        }
-
-        async function startVoiceAuth() {
-            try {
-                const username = document.getElementById('loginUsername').value;
-                if (!username) {
-                    showStatus('loginStatus', 'Please enter your username first', 'danger');
-                    return;
-                }
-                
-                currentAuthType = 'voice';
-                document.getElementById('biometricArea').style.display = 'block';
-                document.getElementById('videoPreview').style.display = 'none';
-                document.getElementById('audioControls').style.display = 'block';
-                
-                showStatus('loginStatus', 'Click "Start Recording" and say the passphrase', 'info');
-                
-            } catch (error) {
-                console.error('Error setting up voice auth:', error);
-                showStatus('loginStatus', 'Voice authentication setup failed', 'danger');
-            }
-        }
-
-        function cancelBiometric() {
-            if (currentStream) {
-                currentStream.getTracks().forEach(track => track.stop());
-                currentStream = null;
-            }
-            
-            document.getElementById('biometricArea').style.display = 'none';
-            document.getElementById('authenticateBtn').style.display = 'none';
-            currentAuthType = null;
-            
-            showStatus('loginStatus', 'Authentication cancelled', 'info');
-        }
-
-        // Registration Functions
-        async function captureFace() {
-            try {
-                document.getElementById('captureArea').style.display = 'block';
-                document.getElementById('regVideo').style.display = 'block';
-                document.getElementById('regCanvas').style.display = 'none';
-                document.getElementById('regAudioControls').style.display = 'none';
-                
-                currentStream = await navigator.mediaDevices.getUserMedia({ video: true });
-                document.getElementById('regVideo').srcObject = currentStream;
-                
-                document.getElementById('captureBtn').style.display = 'inline-block';
-                document.getElementById('captureBtn').onclick = () => saveBiometric('face');
-                
-                showStatus('registerStatus', 'Position your face and click Save when ready', 'info');
-                
-            } catch (error) {
-                console.error('Error accessing camera:', error);
-                showStatus('registerStatus', 'Camera access denied or not available', 'danger');
-            }
-        }
-
-        async function captureVoice() {
-            try {
-                document.getElementById('captureArea').style.display = 'block';
-                document.getElementById('regVideo').style.display = 'none';
-                document.getElementById('regAudioControls').style.display = 'block';
-                
-                showStatus('registerStatus', 'Click "Start Recording" to record your voice', 'info');
-                
-            } catch (error) {
-                console.error('Error setting up voice capture:', error);
-                showStatus('registerStatus', 'Voice capture setup failed', 'danger');
-            }
-        }
-
-        function saveBiometric(type = null) {
-            if (type === 'face' || currentAuthType === 'face') {
-                saveFaceData();
-            } else if (currentAuthType === 'voice') {
-                saveVoiceData();
-            }
-        }
-
-        function saveFaceData() {
-            try {
-                const video = document.getElementById('regVideo');
-                const canvas = document.getElementById('regCanvas');
-                const ctx = canvas.getContext('2d');
-                
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
-                ctx.drawImage(video, 0, 0);
-                
-                const faceData = canvas.toDataURL('image/jpeg');
-                window.tempFaceData = faceData;
-                
-                showStatus('faceStatus', 'Face captured successfully!', 'success');
-                cancelCapture();
-                
-            } catch (error) {
-                console.error('Error processing face data:', error);
-                showStatus('faceStatus', 'Error processing face. Please try again.', 'danger');
-            }
-        }
-
-        function saveVoiceData() {
-            showStatus('voiceStatus', 'Voice recorded successfully!', 'success');
-            window.tempVoiceData = recordedChunks;
-            cancelCapture();
-        }
-
-        function cancelCapture() {
-            if (currentStream) {
-                currentStream.getTracks().forEach(track => track.stop());
-                currentStream = null;
-            }
-            
-            document.getElementById('captureArea').style.display = 'none';
-            document.getElementById('captureBtn').style.display = 'none';
-            
-            if (mediaRecorder && mediaRecorder.state === 'recording') {
-                mediaRecorder.stop();
-            }
-            recordedChunks = [];
-            
-            currentAuthType = null;
-        }
-
-        // Voice Recording Functions
-        async function startVoiceRecording() {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                mediaRecorder = new MediaRecorder(stream);
-                recordedChunks = [];
-                
-                mediaRecorder.ondataavailable = function(event) {
-                    if (event.data.size > 0) {
-                        recordedChunks.push(event.data);
-                    }
-                };
-                
-                mediaRecorder.onstop = function() {
-                    stream.getTracks().forEach(track => track.stop());
-                };
-                
-                mediaRecorder.start();
-                
-                // Update UI
-                document.getElementById('recordBtn').classList.add('d-none');
-                document.getElementById('stopBtn').classList.remove('d-none');
-                document.getElementById('regRecordBtn').classList.add('d-none');
-                document.getElementById('regStopBtn').classList.remove('d-none');
-                
-                showStatus('registerStatus', 'Recording... Say the passphrase clearly', 'info');
-                
-            } catch (error) {
-                console.error('Error accessing microphone:', error);
-                showStatus('registerStatus', 'Microphone access denied or not available', 'danger');
-            }
-        }
-
-        function stopVoiceRecording() {
-            if (mediaRecorder && mediaRecorder.state === 'recording') {
-                mediaRecorder.stop();
-                
-                // Update UI
-                document.getElementById('recordBtn').classList.remove('d-none');
-                document.getElementById('stopBtn').classList.add('d-none');
-                document.getElementById('regRecordBtn').classList.remove('d-none');
-                document.getElementById('regStopBtn').classList.add('d-none');
-                
-                if (document.getElementById('captureArea').style.display === 'block') {
-                    document.getElementById('captureBtn').style.display = 'inline-block';
-                    document.getElementById('captureBtn').onclick = () => saveBiometric('voice');
-                } else {
-                    document.getElementById('authenticateBtn').style.display = 'inline-block';
-                }
-                
-                showStatus('registerStatus', 'Voice recorded! Click Save to store it.', 'success');
-            }
-        }
-
-        function loginSuccess(user) {
-            currentUser = user;
-            
-            // Update dashboard info
-            document.getElementById('userInfo').textContent = `Welcome, ${user.username}!`;
-            document.getElementById('lastLogin').textContent = user.lastLogin ? 
-                new Date(user.lastLogin).toLocaleString() : 'First login';
-            
-            // Show dashboard tab
-            document.getElementById('dashboardTab').style.display = 'block';
-            document.querySelector('[href="#dashboard"]').click();
-            
-            // Clean up
-            cancelBiometric();
-            document.getElementById('loginForm').reset();
-            
-            console.log('✅ Login successful for user:', user.username);
-        }
-
-        function logout() {
-            currentUser = null;
-            document.getElementById('dashboardTab').style.display = 'none';
-            document.getElementById('loginHistoryContainer').style.display = 'none';
-            document.querySelector('[href="#login"]').click();
-            showStatus('loginStatus', 'Logged out successfully', 'info');
-        }
-
-        // Utility Functions
-        function showStatus(elementId, message, type) {
-            const statusElement = document.getElementById(elementId);
-            statusElement.innerHTML = `
-                <div class="alert alert-${type === 'danger' ? 'danger' : type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'info'} mt-3">
-                    ${message}
-                </div>
-            `;
-            
-            // Auto-hide success messages after 3 seconds
-            if (type === 'success') {
-                setTimeout(() => {
-                    statusElement.innerHTML = '';
-                }, 3000);
-            }
-        }
-
-        // Debug function to view stored data in console
-        function viewDatabaseData() {
+    /*******************************
+     * Delete user (admin)
+     *******************************/
+    async function deleteUser(id) {
+        if (!confirm('Delete this user permanently?')) return;
+        const result = await apiRequest(`/user/${id}`,'DELETE');
+        if (result && result.success) {
+            alert('User deleted');
             loadAllUsers();
-            console.log('Check the "View Data" tab to see database contents');
+        } else {
+            alert('Failed to delete: ' + (result.message || 'unknown'));
         }
+    }
 
-        // Update biometric data functions
-        async function updateFaceData() {
-            if (!currentUser) {
-                alert('Please log in first');
-                return;
-            }
-            
-            try {
-                document.getElementById('captureArea').style.display = 'block';
-                document.getElementById('regVideo').style.display = 'block';
-                document.getElementById('regCanvas').style.display = 'none';
-                document.getElementById('regAudioControls').style.display = 'none';
-                
-                currentStream = await navigator.mediaDevices.getUserMedia({ video: true });
-                document.getElementById('regVideo').srcObject = currentStream;
-                
-                document.getElementById('captureBtn').style.display = 'inline-block';
-                document.getElementById('captureBtn').onclick = () => updateUserFace();
-                
-                alert('Position your face and click Save to update face data');
-                
-            } catch (error) {
-                console.error('Error accessing camera:', error);
-                alert('Camera access denied or not available');
-            }
-        }
+    /*******************************
+     * Admin helper: preview face image (if available)
+     *******************************/
+    async function adminPreviewFace(id) {
+        const users = (await apiRequest('/users')).users || [];
+        const user = users.find(u => u.id === id);
+        if (!user || !user.face_data) { alert('No face data for this user'); return; }
+        const samples = Array.isArray(user.face_data) ? user.face_data : [user.face_data];
+        // show first sample in a new window/tab (dataURL)
+        const win = window.open();
+        win.document.write('<title>Face preview</title>');
+        samples.forEach(s => win.document.write(`<img src="${s}" style="max-width:100%;display:block;margin:10px auto;border-radius:8px;">`));
+    }
 
-        async function updateVoiceData() {
-            if (!currentUser) {
-                alert('Please log in first');
-                return;
-            }
-            
-            try {
-                document.getElementById('captureArea').style.display = 'block';
-                document.getElementById('regVideo').style.display = 'none';
-                document.getElementById('regAudioControls').style.display = 'block';
-                
-                alert('Click "Start Recording" to update your voice data');
-                
-            } catch (error) {
-                console.error('Error setting up voice update:', error);
-                alert('Voice update setup failed');
-            }
-        }
+    /*******************************
+     * Update biometric data for logged-in user
+     *******************************/
+    async function updateFaceData() {
+        if (!currentUser) { alert('Please log in first'); return; }
+        try {
+            document.getElementById('captureArea').style.display = 'block';
+            document.getElementById('regVideo').style.display = 'block';
+            document.getElementById('regCanvas').style.display = 'none';
+            document.getElementById('regAudioControls').style.display = 'none';
+            currentStream = await navigator.mediaDevices.getUserMedia({ video:true });
+            document.getElementById('regVideo').srcObject = currentStream;
+            document.getElementById('captureSaveBtn').style.display = 'inline-block';
+            document.getElementById('captureSaveBtn').onclick = async () => {
+                // capture
+                const video = document.getElementById('regVideo'), canvas = document.getElementById('regCanvas');
+                const ctx = canvas.getContext('2d'); canvas.width = 320; canvas.height = 240;
+                ctx.drawImage(video,0,0,canvas.width,canvas.height);
+                const faceData = canvas.toDataURL('image/jpeg',0.85);
 
-        async function updateUserFace() {
-            try {
-                const video = document.getElementById('regVideo');
-                const canvas = document.getElementById('regCanvas');
-                const ctx = canvas.getContext('2d');
-                
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
-                ctx.drawImage(video, 0, 0);
-                
-                const faceData = canvas.toDataURL('image/jpeg');
-                
-                // Call backend API to update face data
-                const result = await apiRequest(`/user/${currentUser.id}/update-face`, 'POST', {
-                    faceData: faceData
-                });
-                
-                if (result.success) {
-                    alert('Face data updated successfully!');
-                } else {
-                    alert('Failed to update face data: ' + result.message);
-                }
-                
+                const res = await apiRequest(`/user/${currentUser.id}/update-face`,'POST',{ faceData });
+                if (res && res.success) alert('Face updated'); else alert('Failed to update: '+(res.message||'unknown'));
                 cancelCapture();
-                
-            } catch (error) {
-                console.error('Error updating face data:', error);
-                alert('Error updating face data');
-            }
+            };
+            alert('Position your face and click Save to update face data');
+        } catch(err) { console.error(err); alert('Camera access denied'); }
+    }
+
+    async function updateVoiceData() {
+        if (!currentUser) { alert('Please log in first'); return; }
+        try {
+            document.getElementById('captureArea').style.display = 'block';
+            document.getElementById('regVideo').style.display = 'none';
+            document.getElementById('regAudioControls').style.display = 'block';
+            document.getElementById('captureSaveBtn').style.display = 'inline-block';
+            document.getElementById('captureSaveBtn').onclick = async () => {
+                if (!recordedChunks || recordedChunks.length===0) { alert('No recording'); return; }
+                const base64 = await blobsToBase64(recordedChunks);
+                const res = await apiRequest(`/user/${currentUser.id}/update-voice`,'POST',{ voiceData: base64 });
+                if (res && res.success) alert('Voice updated'); else alert('Failed to update: '+(res.message||'unknown'));
+                cancelCapture();
+            };
+            alert('Click Start and speak to update your voice data');
+        } catch(err) { console.error(err); alert('Microphone access denied'); }
+    }
+
+    /*******************************
+     * Load login history for current user
+     *******************************/
+    async function loadLoginHistory() {
+        if (!currentUser) return;
+        const result = await apiRequest(`/user/${encodeURIComponent(currentUser.username)}/history`);
+        if (result && result.success) {
+            displayLoginHistory(result.history || []);
+            document.getElementById('loginHistoryContainer').style.display = 'block';
+        } else {
+            showStatus('loginStatus','Failed to load login history','danger');
         }
+    }
+
+    function displayLoginHistory(history) {
+        if (!history || history.length === 0) {
+            document.getElementById('loginHistoryData').innerHTML = `<p class="small-muted">No login history</p>`; return;
+        }
+        let html = `<div class="table-responsive"><table class="table table-sm"><thead class="table-light"><tr><th>Method</th><th>Time</th><th>Status</th></tr></thead><tbody>`;
+        history.forEach(entry => {
+            const status = entry.success ? '<span class="badge bg-success">Success</span>' : '<span class="badge bg-danger">Failed</span>';
+            const icon = entry.auth_type === 'face' ? 'camera' : entry.auth_type === 'voice' ? 'microphone' : 'key';
+            html += `<tr><td><i class="fas fa-${icon} me-2"></i>${escapeHtml(entry.auth_type)}</td><td>${new Date(entry.attempt_time).toLocaleString()}</td><td>${status}</td></tr>`;
+        });
+        html += `</tbody></table></div>`;
+        document.getElementById('loginHistoryData').innerHTML = html;
+    }
+
+    /*******************************
+     * login success & logout
+     *******************************/
+    function loginSuccess(user) {
+        currentUser = user;
+        document.getElementById('userInfo').textContent = `Welcome, ${user.username}!`;
+        document.getElementById('lastLogin').textContent = user.last_login ? new Date(user.last_login).toLocaleString() : 'First login';
+        document.getElementById('dashboardTab').style.display = 'block';
+        document.querySelector('[href="#dashboard"]').click();
+        cancelBiometric();
+        document.getElementById('loginForm').reset();
+        console.log('Login:', user.username);
+    }
+
+    function logout() {
+        currentUser = null;
+        document.getElementById('dashboardTab').style.display = 'none';
+        document.querySelector('[href="#login"]').click();
+        showStatus('loginStatus','Logged out','info');
+    }
+
+    /*******************************
+     * UI status helper
+     *******************************/
+    function showStatus(elementId, message, type='info') {
+        const el = document.getElementById(elementId);
+        const cls = type === 'danger' ? 'danger' : type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'info';
+        el.innerHTML = `<div class="alert alert-${cls} mt-2 mb-0">${message}</div>`;
+        if (type === 'success') setTimeout(()=>{ if (el) el.innerHTML = ''; }, 3000);
+    }
+
+    /*******************************
+     * Utility: convert blob(s) to base64 (already defined above, repeated for safety)
+     *******************************/
+    function blobToBase64(blob) {
+        return new Promise((resolve,reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+    }
+
     </script>
 </body>
-</html>    <button class="btn btn-primary w-100 mb-2">
-                                                        
+</html>

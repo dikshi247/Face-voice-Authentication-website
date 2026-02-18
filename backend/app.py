@@ -1,5 +1,5 @@
 # app.py - Main Flask Application
-from flask import Flask, request, jsonify, render_template, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -16,6 +16,10 @@ from PIL import Image
 import sqlite3
 import threading
 import logging
+import json
+
+# Import advanced biometric utilities
+from biometric_utils import AdvancedVoiceProcessor, compare_biometrics
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'your-secret-key-change-this'
@@ -36,20 +40,24 @@ os.makedirs('static', exist_ok=True)
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# ==========================
 # Database Models
+# ==========================
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
-    face_encoding = db.Column(db.LargeBinary, nullable=True)
-    voice_encoding = db.Column(db.LargeBinary, nullable=True)
+    face_encoding = db.Column(db.LargeBinary, nullable=True)   # pickled numpy array
+    # Store voice features as JSON (list of floats)
+    voice_encoding = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login = db.Column(db.DateTime, default=datetime.utcnow)
     is_active = db.Column(db.Boolean, default=True)
 
     def __repr__(self):
         return f'<User {self.username}>'
+
 
 class LoginHistory(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -62,10 +70,15 @@ class LoginHistory(db.Model):
 
     user = db.relationship('User', backref=db.backref('login_history', lazy=True))
 
+
+# ==========================
 # Biometric Processing Classes
+# ==========================
 class FaceProcessor:
     def __init__(self):
-        self.face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+        self.face_cascade = cv2.CascadeClassifier(
+            cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
+        )
         
     def extract_face_encoding(self, image_data):
         """Extract face encoding from image data"""
@@ -127,65 +140,20 @@ class FaceProcessor:
             logger.error(f"Face comparison error: {str(e)}")
             return False
 
-class VoiceProcessor:
-    def __init__(self):
-        self.sample_rate = 22050
-        self.n_mfcc = 13
-        
-    def extract_voice_encoding(self, audio_data):
-        """Extract voice features from audio data"""
-        try:
-            # Load audio data
-            if isinstance(audio_data, bytes):
-                # Convert bytes to audio array
-                audio_buffer = io.BytesIO(audio_data)
-                y, sr = librosa.load(audio_buffer, sr=self.sample_rate)
-            else:
-                y, sr = librosa.load(audio_data, sr=self.sample_rate)
-            
-            # Extract MFCC features
-            mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=self.n_mfcc)
-            
-            # Take mean of features over time
-            voice_encoding = np.mean(mfccs, axis=1)
-            
-            return voice_encoding
-            
-        except Exception as e:
-            logger.error(f"Voice processing error: {str(e)}")
-            return None
-    
-    def compare_voices(self, known_encoding, unknown_encoding, threshold=0.85):
-        """Compare two voice encodings"""
-        try:
-            if known_encoding is None or unknown_encoding is None:
-                return False
-                
-            # Calculate cosine similarity
-            dot_product = np.dot(known_encoding, unknown_encoding)
-            norm_a = np.linalg.norm(known_encoding)
-            norm_b = np.linalg.norm(unknown_encoding)
-            
-            if norm_a == 0 or norm_b == 0:
-                return False
-                
-            similarity = dot_product / (norm_a * norm_b)
-            
-            return similarity > threshold
-            
-        except Exception as e:
-            logger.error(f"Voice comparison error: {str(e)}")
-            return False
 
 # Initialize processors
 face_processor = FaceProcessor()
-voice_processor = VoiceProcessor()
+voice_processor = AdvancedVoiceProcessor()  # from biometric_utils
 
+
+# ==========================
 # Routes
+# ==========================
 @app.route('/')
 def index():
     """Serve the main application page"""
     return send_from_directory('.', 'index.html')
+
 
 @app.route('/api/register', methods=['POST'])
 def register():
@@ -220,8 +188,9 @@ def register():
         
         # Process biometric data
         face_encoding = None
-        voice_encoding = None
+        voice_encoding_json = None
         
+        # ----- FACE -----
         if face_data:
             face_bytes = face_data.read()
             face_encoding = face_processor.extract_face_encoding(face_bytes)
@@ -231,14 +200,22 @@ def register():
                     'message': 'Could not process face data. Please ensure your face is clearly visible.'
                 }), 400
         
+        # ----- VOICE (feature-based) -----
         if voice_data:
             voice_bytes = voice_data.read()
-            voice_encoding = voice_processor.extract_voice_encoding(voice_bytes)
-            if voice_encoding is None:
+
+            # Convert raw audio bytes to base64 so AdvancedVoiceProcessor can handle
+            audio_base64 = base64.b64encode(voice_bytes).decode()
+
+            features, msg = voice_processor.extract_advanced_features(audio_base64)
+            if features is None:
                 return jsonify({
                     'success': False,
-                    'message': 'Could not process voice data. Please ensure clear audio recording.'
+                    'message': f'Could not process voice data: {msg}'
                 }), 400
+
+            # Store as JSON list of floats
+            voice_encoding_json = json.dumps(features.tolist())
         
         # Create new user
         user = User(
@@ -246,7 +223,7 @@ def register():
             email=email,
             password_hash=generate_password_hash(password),
             face_encoding=pickle.dumps(face_encoding) if face_encoding is not None else None,
-            voice_encoding=pickle.dumps(voice_encoding) if voice_encoding is not None else None
+            voice_encoding=voice_encoding_json
         )
         
         db.session.add(user)
@@ -267,6 +244,7 @@ def register():
             'success': False,
             'message': 'Registration failed. Please try again.'
         }), 500
+
 
 @app.route('/api/authenticate', methods=['POST'])
 def authenticate():
@@ -291,13 +269,20 @@ def authenticate():
         
         success = False
         auth_method = auth_type
+        voice_detail = None
+        voice_score = None
         
-        # Authenticate based on method
+        # =====================
+        # Password auth
+        # =====================
         if auth_type == 'password':
             password = request.form.get('password')
             if password and check_password_hash(user.password_hash, password):
                 success = True
                 
+        # =====================
+        # Face auth
+        # =====================
         elif auth_type == 'face':
             biometric_data = request.files.get('biometric_data')
             if biometric_data and user.face_encoding:
@@ -308,15 +293,64 @@ def authenticate():
                 if current_encoding is not None and stored_encoding is not None:
                     success = face_processor.compare_faces(stored_encoding, current_encoding)
                     
+        # =====================
+        # Voice auth (using AdvancedVoiceProcessor + compare_biometrics)
+        # =====================
         elif auth_type == 'voice':
             biometric_data = request.files.get('biometric_data')
-            if biometric_data and user.voice_encoding:
+
+            if not biometric_data:
+                voice_detail = "No voice data uploaded"
+                success = False
+            elif not user.voice_encoding:
+                voice_detail = "No registered voice data for this user"
+                success = False
+            else:
                 voice_bytes = biometric_data.read()
-                current_encoding = voice_processor.extract_voice_encoding(voice_bytes)
-                stored_encoding = pickle.loads(user.voice_encoding)
-                
-                if current_encoding is not None and stored_encoding is not None:
-                    success = voice_processor.compare_voices(stored_encoding, current_encoding)
+
+                # Convert audio bytes to base64 string
+                audio_base64 = base64.b64encode(voice_bytes).decode()
+
+                current_features, msg = voice_processor.extract_advanced_features(audio_base64)
+
+                if current_features is None:
+                    logger.warning(f"Voice feature extraction failed for {username}: {msg}")
+                    voice_detail = f"Voice feature extraction failed: {msg}"
+                    success = False
+                else:
+                    # Load stored features from DB
+                    try:
+                        stored_features = np.array(json.loads(user.voice_encoding), dtype=np.float32)
+                    except Exception as e:
+                        logger.error(f"Error loading stored voice features for {username}: {e}")
+                        voice_detail = "Stored voice data is corrupted"
+                        success = False
+                        stored_features = None
+
+                    if stored_features is not None:
+                        if stored_features.shape != current_features.shape:
+                            logger.error(
+                                f"Feature length mismatch for {username}: "
+                                f"stored={stored_features.shape}, current={current_features.shape}"
+                            )
+                            voice_detail = "Voice feature length mismatch (please re-register voice)"
+                            success = False
+                        else:
+                            # Compare biometrics (cosine + euclidean)
+                            is_match, score, compare_msg = compare_biometrics(
+                                stored_features,
+                                current_features,
+                                biometric_type='voice',
+                                threshold=0.60  # more lenient threshold
+                            )
+                            success = is_match
+                            voice_score = score
+                            voice_detail = compare_msg
+
+                            logger.info(
+                                f"Voice auth for {username}: match={is_match}, "
+                                f"score={score:.3f}, detail={compare_msg}"
+                            )
         
         # Log authentication attempt
         log_entry = LoginHistory(
@@ -348,10 +382,16 @@ def authenticate():
             db.session.commit()
             logger.warning(f"Failed {auth_type} authentication for user: {username}")
             
-            return jsonify({
+            resp = {
                 'success': False,
                 'message': 'Authentication failed'
-            }), 401
+            }
+
+            if auth_type == 'voice':
+                resp['detail'] = voice_detail
+                resp['score'] = voice_score
+
+            return jsonify(resp), 401
             
     except Exception as e:
         db.session.rollback()
@@ -361,14 +401,15 @@ def authenticate():
             'message': 'Authentication error. Please try again.'
         }), 500
 
+
 @app.route('/api/user/<int:user_id>/history', methods=['GET'])
 def get_user_history(user_id):
     """Get user login history"""
     try:
         user = User.query.get_or_404(user_id)
         
-        history = LoginHistory.query.filter_by(user_id=user_id)\
-                                   .order_by(LoginHistory.timestamp.desc())\
+        history = LoginHistory.query.filter_by(user_id=user_id) \
+                                   .order_by(LoginHistory.timestamp.desc()) \
                                    .limit(50).all()
         
         history_data = []
@@ -392,6 +433,7 @@ def get_user_history(user_id):
             'success': False,
             'message': 'Could not retrieve history'
         }), 500
+
 
 @app.route('/api/users', methods=['GET'])
 def get_users():
@@ -424,6 +466,7 @@ def get_users():
             'message': 'Could not retrieve users'
         }), 500
 
+
 @app.route('/api/user/<int:user_id>/update-biometric', methods=['POST'])
 def update_biometric(user_id):
     """Update user's biometric data"""
@@ -452,15 +495,16 @@ def update_biometric(user_id):
             
         elif biometric_type == 'voice':
             voice_bytes = biometric_data.read()
-            voice_encoding = voice_processor.extract_voice_encoding(voice_bytes)
-            
-            if voice_encoding is None:
+            audio_base64 = base64.b64encode(voice_bytes).decode()
+
+            features, msg = voice_processor.extract_advanced_features(audio_base64)
+            if features is None:
                 return jsonify({
                     'success': False,
-                    'message': 'Could not process voice data'
+                    'message': f'Could not process voice data: {msg}'
                 }), 400
-            
-            user.voice_encoding = pickle.dumps(voice_encoding)
+
+            user.voice_encoding = json.dumps(features.tolist())
         
         else:
             return jsonify({
@@ -485,6 +529,7 @@ def update_biometric(user_id):
             'message': 'Could not update biometric data'
         }), 500
 
+
 @app.route('/api/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
@@ -494,12 +539,14 @@ def health_check():
         'version': '1.0.0'
     })
 
+
 @app.errorhandler(404)
 def not_found(error):
     return jsonify({
         'success': False,
         'message': 'Endpoint not found'
     }), 404
+
 
 @app.errorhandler(500)
 def internal_error(error):
@@ -509,12 +556,16 @@ def internal_error(error):
         'message': 'Internal server error'
     }), 500
 
+
+# ==========================
 # Database initialization
+# ==========================
 def init_db():
     """Initialize the database"""
     with app.app_context():
         db.create_all()
         logger.info("Database initialized successfully")
+
 
 if __name__ == '__main__':
     # Initialize database

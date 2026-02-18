@@ -5,6 +5,8 @@ import librosa
 from scipy.spatial.distance import cosine
 from sklearn.preprocessing import normalize
 import logging
+import base64
+import io
 
 logger = logging.getLogger(__name__)
 
@@ -88,16 +90,16 @@ class AdvancedFaceProcessor:
             features['pixel_features'] = face_resized.flatten()
             
             # 2. Histogram of Oriented Gradients (HOG)
-            # Compute gradients
             grad_x = cv2.Sobel(face_region, cv2.CV_64F, 1, 0, ksize=3)
             grad_y = cv2.Sobel(face_region, cv2.CV_64F, 0, 1, ksize=3)
             
-            # Compute magnitude and angle
             magnitude = np.sqrt(grad_x**2 + grad_y**2)
             angle = np.arctan2(grad_y, grad_x) * 180 / np.pi
             
-            # Create HOG features (simplified)
-            hist, _ = np.histogram(angle.flatten(), bins=36, range=(-180, 180), weights=magnitude.flatten())
+            hist, _ = np.histogram(
+                angle.flatten(), bins=36, range=(-180, 180),
+                weights=magnitude.flatten()
+            )
             features['hog_features'] = hist
             
             # 3. Local Binary Pattern (LBP) features
@@ -108,11 +110,19 @@ class AdvancedFaceProcessor:
             geometric_features = self.extract_geometric_features(face_region, faces[0])
             features['geometric_features'] = geometric_features
             
+            # ----- Safe normalization helpers -----
+            def safe_norm_vector(vec):
+                vec = np.asarray(vec, dtype=np.float32)
+                max_val = np.max(np.abs(vec))
+                if max_val > 0:
+                    return vec / max_val
+                return vec
+
             # Combine all features
             combined_features = np.concatenate([
-                features['pixel_features'] / 255.0,  # Normalize pixels
-                features['hog_features'] / np.max(features['hog_features']),  # Normalize HOG
-                features['lbp_features'] / np.max(features['lbp_features']),  # Normalize LBP
+                features['pixel_features'] / 255.0,              # Normalize pixels 0–1
+                safe_norm_vector(features['hog_features']),
+                safe_norm_vector(features['lbp_features']),
                 features['geometric_features']
             ])
             
@@ -160,7 +170,7 @@ class AdvancedFaceProcessor:
             x, y, w, h = face_coords
             
             # Basic geometric measurements
-            aspect_ratio = w / h
+            aspect_ratio = w / h if h != 0 else 0
             face_area = w * h
             
             # Eye detection within face
@@ -168,7 +178,7 @@ class AdvancedFaceProcessor:
             eye_count = len(eyes)
             
             # Calculate eye distance if two eyes detected
-            eye_distance = 0
+            eye_distance = 0.0
             if len(eyes) >= 2:
                 eye1, eye2 = eyes[0], eyes[1]
                 eye_distance = np.sqrt((eye1[0] - eye2[0])**2 + (eye1[1] - eye2[1])**2)
@@ -178,16 +188,16 @@ class AdvancedFaceProcessor:
             smile_detected = len(smiles) > 0
             
             return np.array([
-                aspect_ratio,
-                face_area / 10000,  # Normalize
-                eye_count,
-                eye_distance / 100,  # Normalize
+                float(aspect_ratio),
+                float(face_area) / 10000.0,  # Normalize
+                float(eye_count),
+                float(eye_distance) / 100.0, # Normalize
                 float(smile_detected)
-            ])
+            ], dtype=np.float32)
             
         except Exception as e:
             logger.error(f"Geometric feature extraction error: {str(e)}")
-            return np.zeros(5)
+            return np.zeros(5, dtype=np.float32)
 
 class AdvancedVoiceProcessor:
     """Advanced voice processing with speaker verification"""
@@ -200,11 +210,29 @@ class AdvancedVoiceProcessor:
     def extract_advanced_features(self, audio_data):
         """Extract comprehensive voice features"""
         try:
-            # Load audio
-            if isinstance(audio_data, bytes):
-                import io
+            # ---------- Handle audio input formats ----------
+            # 1) If it's a string, assume base64 or data URL
+            if isinstance(audio_data, str):
+                # If it's a data URL, split header and data
+                if audio_data.startswith('data:audio'):
+                    try:
+                        header, b64data = audio_data.split(',', 1)
+                    except ValueError:
+                        b64data = audio_data
+                else:
+                    # Could be plain base64 string
+                    b64data = audio_data
+
+                audio_bytes = base64.b64decode(b64data)
+                audio_buffer = io.BytesIO(audio_bytes)
+                y, sr = librosa.load(audio_buffer, sr=self.sample_rate)
+
+            # 2) Raw bytes
+            elif isinstance(audio_data, bytes):
                 audio_buffer = io.BytesIO(audio_data)
                 y, sr = librosa.load(audio_buffer, sr=self.sample_rate)
+
+            # 3) Fallback: assume file path
             else:
                 y, sr = librosa.load(audio_data, sr=self.sample_rate)
             
@@ -224,7 +252,7 @@ class AdvancedVoiceProcessor:
             
             # 2. Mel-spectrogram features
             mel_spec = librosa.feature.melspectrogram(y=y, sr=sr, n_mels=self.n_mels)
-            features['mel'] = np.mean(mel_spec, axis=1)
+            mel_mean = np.mean(mel_spec, axis=1)
             
             # 3. Chroma features (pitch-related)
             chroma = librosa.feature.chroma(y=y, sr=sr)
@@ -235,7 +263,7 @@ class AdvancedVoiceProcessor:
             spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr)
             spectral_bandwidth = librosa.feature.spectral_bandwidth(y=y, sr=sr)
             
-            features['spectral'] = np.array([
+            spectral_vec = np.array([
                 np.mean(spectral_centroids),
                 np.mean(spectral_rolloff),
                 np.mean(spectral_bandwidth)
@@ -252,103 +280,110 @@ class AdvancedVoiceProcessor:
             # 7. Voice quality features
             voice_quality = self.extract_voice_quality(y, sr)
             features['voice_quality'] = voice_quality
-            
-            # Combine all features
+
+            # ---------- Safe normalization ----------
+            def safe_norm_vector(vec):
+                vec = np.asarray(vec, dtype=np.float32)
+                max_val = np.max(np.abs(vec))
+                if max_val > 0:
+                    return vec / max_val
+                return vec
+
+            mel_norm = safe_norm_vector(mel_mean)
+            spectral_norm = safe_norm_vector(spectral_vec)
+
             combined_features = np.concatenate([
                 features['mfcc'],
                 features['mfcc_std'],
-                features['mel'] / np.max(features['mel']),  # Normalize
+                mel_norm,
                 features['chroma'],
-                features['spectral'] / np.max(features['spectral']),  # Normalize
+                spectral_norm,
                 [features['zcr']],
                 features['f0'],
                 features['voice_quality']
-            ])
+            ]).astype(np.float32)
             
+            logger.info(f"Voice features extracted, length={combined_features.shape[0]}")
             return combined_features, "Voice features extracted successfully"
             
         except Exception as e:
             logger.error(f"Advanced voice processing error: {str(e)}")
             return None, f"Processing error: {str(e)}"
     
-    def detect_voice_activity(self, audio_signal, threshold=0.01):
+    def detect_voice_activity(self, audio_signal, threshold=0.001):
         """Simple voice activity detection based on energy"""
         try:
-            # Calculate energy
             energy = np.mean(audio_signal ** 2)
+            logger.debug(f"VAD energy={energy:.6f}, threshold={threshold}")
             return energy > threshold
-        except:
+        except Exception:
             return False
     
     def estimate_f0(self, y, sr):
         """Estimate fundamental frequency"""
         try:
-            # Simple autocorrelation-based F0 estimation
             autocorr = np.correlate(y, y, mode='full')
             autocorr = autocorr[len(autocorr)//2:]
             
-            # Find peaks
             peaks = []
             for i in range(1, len(autocorr)-1):
                 if autocorr[i] > autocorr[i-1] and autocorr[i] > autocorr[i+1]:
                     peaks.append((i, autocorr[i]))
             
             if not peaks:
-                return np.array([0, 0, 0])
+                return np.array([0.0, 0.0, 0.0], dtype=np.float32)
             
-            # Sort by amplitude
             peaks.sort(key=lambda x: x[1], reverse=True)
             
-            # Convert to frequency
-            if len(peaks) > 0:
-                f0_period = peaks[0][0]
-                f0_freq = sr / f0_period if f0_period > 0 else 0
-                f0_strength = peaks[0][1]
-                
-                return np.array([
-                    f0_freq / 1000,  # Normalize to kHz
-                    f0_strength / np.max(autocorr),  # Normalize strength
-                    len(peaks)  # Number of harmonics
-                ])
+            f0_period = peaks[0][0]
+            f0_freq = sr / f0_period if f0_period > 0 else 0.0
+            f0_strength = peaks[0][1]
             
-            return np.array([0, 0, 0])
+            max_autocorr = np.max(autocorr) if np.max(autocorr) > 0 else 1.0
+            
+            return np.array([
+                float(f0_freq) / 1000.0,           # Normalize to kHz
+                float(f0_strength) / max_autocorr, # Normalize strength
+                float(len(peaks))                  # Number of harmonics (rough)
+            ], dtype=np.float32)
             
         except Exception as e:
             logger.error(f"F0 estimation error: {str(e)}")
-            return np.array([0, 0, 0])
+            return np.array([0.0, 0.0, 0.0], dtype=np.float32)
     
     def extract_voice_quality(self, y, sr):
         """Extract voice quality features"""
         try:
-            # Jitter (frequency variation)
             if len(y) > sr:  # At least 1 second of audio
                 frame_length = int(0.025 * sr)  # 25ms frames
                 hop_length = int(0.01 * sr)     # 10ms hop
                 
-                frames = librosa.util.frame(y, frame_length=frame_length, 
-                                          hop_length=hop_length, axis=0)
+                frames = librosa.util.frame(
+                    y, frame_length=frame_length,
+                    hop_length=hop_length, axis=0
+                )
                 
-                # Calculate frame-to-frame frequency variation
                 frame_energies = np.mean(frames ** 2, axis=1)
-                jitter = np.std(frame_energies) / (np.mean(frame_energies) + 1e-8)
+                jitter = float(np.std(frame_energies) / (np.mean(frame_energies) + 1e-8))
                 
-                # Shimmer (amplitude variation)
-                shimmer = np.std(np.abs(y)) / (np.mean(np.abs(y)) + 1e-8)
+                shimmer = float(np.std(np.abs(y)) / (np.mean(np.abs(y)) + 1e-8))
                 
-                # Harmonics-to-noise ratio (simplified)
                 fft = np.fft.fft(y)
                 magnitude = np.abs(fft)
-                harmonics = np.sum(magnitude[:len(magnitude)//4])  # Lower frequencies
-                noise = np.sum(magnitude[len(magnitude)//4:])      # Higher frequencies
+                harmonics = np.sum(magnitude[:len(magnitude)//4])
+                noise = np.sum(magnitude[len(magnitude)//4:])
                 hnr = harmonics / (noise + 1e-8)
                 
-                return np.array([jitter, shimmer, np.log(hnr + 1)])
+                return np.array(
+                    [jitter, shimmer, np.log(hnr + 1.0)],
+                    dtype=np.float32
+                )
             
-            return np.array([0, 0, 0])
+            return np.array([0.0, 0.0, 0.0], dtype=np.float32)
             
         except Exception as e:
             logger.error(f"Voice quality extraction error: {str(e)}")
-            return np.array([0, 0, 0])
+            return np.array([0.0, 0.0, 0.0], dtype=np.float32)
 
 class BiometricMatcher:
     """Advanced biometric matching algorithms"""
@@ -357,50 +392,58 @@ class BiometricMatcher:
     def cosine_similarity(features1, features2):
         """Calculate cosine similarity between feature vectors"""
         try:
-            # Normalize features
-            norm1 = np.linalg.norm(features1)
-            norm2 = np.linalg.norm(features2)
+            f1 = np.asarray(features1, dtype=np.float32)
+            f2 = np.asarray(features2, dtype=np.float32)
+
+            norm1 = np.linalg.norm(f1)
+            norm2 = np.linalg.norm(f2)
             
             if norm1 == 0 or norm2 == 0:
-                return 0
+                return 0.0
             
-            normalized1 = features1 / norm1
-            normalized2 = features2 / norm2
+            normalized1 = f1 / norm1
+            normalized2 = f2 / norm2
             
-            similarity = np.dot(normalized1, normalized2)
-            return float(similarity)
+            similarity = float(np.dot(normalized1, normalized2))
+            return similarity
             
         except Exception as e:
             logger.error(f"Cosine similarity error: {str(e)}")
-            return 0
+            return 0.0
     
     @staticmethod
     def euclidean_distance(features1, features2):
-        """Calculate normalized Euclidean distance"""
+        """Calculate normalized Euclidean similarity"""
         try:
-            distance = np.linalg.norm(features1 - features2)
-            max_distance = np.sqrt(len(features1))  # Maximum possible distance
+            f1 = np.asarray(features1, dtype=np.float32)
+            f2 = np.asarray(features2, dtype=np.float32)
+
+            distance = np.linalg.norm(f1 - f2)
+            max_distance = np.sqrt(len(f1)) if len(f1) > 0 else 1.0
             normalized_distance = distance / max_distance
-            similarity = 1 - normalized_distance  # Convert to similarity
-            return float(max(0, similarity))
+            similarity = 1.0 - normalized_distance  # Convert to similarity
+            return float(max(0.0, similarity))
             
         except Exception as e:
             logger.error(f"Euclidean distance error: {str(e)}")
-            return 0
+            return 0.0
     
     @staticmethod
     def weighted_similarity(similarities, weights=None):
         """Calculate weighted similarity score"""
         try:
+            sims = np.asarray(similarities, dtype=np.float32)
             if weights is None:
-                weights = np.ones(len(similarities)) / len(similarities)
+                weights = np.ones_like(sims) / len(sims)
+            else:
+                weights = np.asarray(weights, dtype=np.float32)
             
-            weighted_score = np.average(similarities, weights=weights)
-            return float(weighted_score)
+            weighted_score = float(np.average(sims, weights=weights))
+            return weighted_score
             
         except Exception as e:
             logger.error(f"Weighted similarity error: {str(e)}")
-            return 0
+            return 0.0
 
 # Utility functions for production use
 def validate_biometric_quality(biometric_data, data_type):
@@ -427,19 +470,33 @@ def compare_biometrics(stored_features, current_features, biometric_type, thresh
         if stored_features is None or current_features is None:
             return False, 0.0, "Missing feature data"
         
+        stored_features = np.asarray(stored_features, dtype=np.float32)
+        current_features = np.asarray(current_features, dtype=np.float32)
+
+        if stored_features.shape != current_features.shape:
+            return False, 0.0, "Feature length mismatch"
+        
         # Set default thresholds
         if threshold is None:
-            threshold = 0.7 if biometric_type == 'face' else 0.85
+            # Relaxed a bit for voice
+            threshold = 0.7 if biometric_type == 'face' else 0.7
         
         # Calculate multiple similarity scores
         cosine_sim = BiometricMatcher.cosine_similarity(stored_features, current_features)
         euclidean_sim = BiometricMatcher.euclidean_distance(stored_features, current_features)
         
         # Weighted combination (cosine similarity weighted more heavily)
-        weights = [0.7, 0.3]  # Favor cosine similarity
-        combined_score = BiometricMatcher.weighted_similarity([cosine_sim, euclidean_sim], weights)
+        weights = [0.7, 0.3]
+        combined_score = BiometricMatcher.weighted_similarity(
+            [cosine_sim, euclidean_sim], weights
+        )
         
         is_match = combined_score >= threshold
+        
+        logger.info(
+            f"{biometric_type.capitalize()} match={is_match}, "
+            f"score={combined_score:.3f}, cos={cosine_sim:.3f}, euc={euclidean_sim:.3f}"
+        )
         
         return is_match, combined_score, f"Match: {is_match}, Score: {combined_score:.3f}"
         
